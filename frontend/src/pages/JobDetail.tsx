@@ -4,7 +4,6 @@ import Band from "../components/Band";
 import { useProfile } from "../store";
 import { ApiError, getJob, matchJob, type JobMatch } from "../api";
 import { matchColumns, requirementStatusLabel, toJobView, type JobView } from "../jobs";
-import { ensureBackendProfile } from "../profileSync";
 import type { Route } from "../App";
 
 type Props = {
@@ -20,7 +19,9 @@ const SOURCE_TEXT: Record<JobMatch["score_source"], string> = {
 };
 
 export default function JobDetail({ go, jobId }: Props) {
-  const { profile, patch, compare, toggleCompare } = useProfile();
+  const { profile, compare, toggleCompare } = useProfile();
+  const profileId = profile.backendProfileId;
+  const [scoreRequested, setScoreRequested] = useState(false);
   const [job, setJob] = useState<JobView | null>(null);
   const [match, setMatch] = useState<JobMatch | null>(null);
   const [constraint, setConstraint] = useState<string | null>(null);
@@ -49,9 +50,7 @@ export default function JobDetail({ go, jobId }: Props) {
         if (cancelled) return;
         setJob(toJobView(raw));
 
-        if (profile.backendUserId) {
-          const profileId = await ensureBackendProfile(profile, patch);
-          if (cancelled) return;
+        if (profileId && scoreRequested) {
           try {
             const result = await matchJob(profileId, jobId);
             if (!cancelled) setMatch(result);
@@ -77,7 +76,7 @@ export default function JobDetail({ go, jobId }: Props) {
       cancelled = true;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [jobId, profile.backendUserId, profile.target.role, profile.target.city, attempt]);
+  }, [jobId, profileId, scoreRequested, attempt]);
 
   const cols = match ? matchColumns(match) : null;
   const inCompare = compare.includes(jobId);
@@ -85,9 +84,9 @@ export default function JobDetail({ go, jobId }: Props) {
   const verdict = constraint
     ? "硬性条件没过，看下面差在哪"
     : !match
-      ? profile.backendUserId
+      ? profileId && scoreRequested
         ? "正在计算匹配"
-        : "登录并上传简历后才有匹配依据"
+        : "可使用已确认的画像测试匹配度"
       : cols && cols.fail.length
         ? "硬性条件没过，先看差在哪"
         : cols && cols.gap.length
@@ -294,16 +293,20 @@ export default function JobDetail({ go, jobId }: Props) {
               </div>
             )}
 
-            {!profile.backendUserId && (
+            {profileId && !scoreRequested && (
+              <button className="pill solid mt-24" type="button" onClick={() => setScoreRequested(true)}>
+                测试匹配度
+              </button>
+            )}
+            {!profileId && (
               <div className="panel y mt-24">
                 <div className="eyebrow">还没有匹配分</div>
                 <p className="small mt-8">
-                  匹配分由后端按你的画像逐条对照岗位要求算出来。先登录、上传简历，
-                  再回来看这一页。
+                  确认画像后即可测试匹配度。
                 </p>
                 <div className="row wrap mt-16" style={{ gap: 10 }}>
                   <button className="pill solid" type="button" onClick={() => go("upload")}>
-                    去上传简历
+                    去档案页
                   </button>
                   <button className="pill" type="button" onClick={() => go("home")}>
                     回主页登录

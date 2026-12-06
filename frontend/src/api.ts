@@ -279,15 +279,14 @@ export async function confirmProfile(profile: Profile): Promise<ApiProfile> {
     user_id: profile.backendUserId,
     requirements: {
       desired_role:
-        profile.target.role?.trim() || profile.recommendedRoles?.[0] || "求职方向待确认",
+        profile.target.role?.trim() || "求职方向待确认",
       locations: profile.target.city ? [profile.target.city] : [],
-      employment_type: employmentType,
-      employment_type_source: profile.target.employment ? "confirmed" : "default",
+      ...(profile.target.employment ? { employment_type: employmentType } : {}),
     },
     profile: toProfileInput(profile),
     // 上一次补全过的电话 / 城市不能因为重新确认而被清空，这里不重复提交
     recommended_roles: profile.recommendedRoles ?? [],
-    target_roles: profile.target.role ? [profile.target.role] : null,
+    target_roles: profile.target.role ? [profile.target.role] : [],
     missing_information: profile.missingInformation ?? [],
     resume_id: profile.resumeId ?? null,
     evidence: profile.evidence ?? [],

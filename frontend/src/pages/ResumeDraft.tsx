@@ -2,7 +2,8 @@ import { useEffect, useRef, useState } from "react";
 import Top from "../components/Top";
 import Band from "../components/Band";
 import { useProfile } from "../store";
-import { ApiError, confirmProfile, draftResume, type ResumeDraft as Draft } from "../api";
+import { ApiError, draftResume, type ResumeDraft as Draft } from "../api";
+import { requireConfirmedProfile } from "../profileSync";
 import type { Route } from "../App";
 
 type Props = {
@@ -23,8 +24,7 @@ export default function ResumeDraft({ go }: Props) {
       if (!profile.backendUserId) {
         throw new Error("还没有后端用户。请先在「上传资料」里上传一份简历。");
       }
-      const profileId = profile.backendProfileId ?? (await confirmProfile(profile)).id;
-      if (profileId !== profile.backendProfileId) patch({ backendProfileId: profileId });
+      const profileId = requireConfirmedProfile(profile);
 
       const result = await draftResume(profileId);
       setDraft(result);

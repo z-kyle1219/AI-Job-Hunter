@@ -13,7 +13,7 @@ import {
   type InterviewSession,
 } from "../api";
 import { toJobView, type JobView } from "../jobs";
-import { ensureBackendProfile } from "../profileSync";
+import { requireConfirmedProfile } from "../profileSync";
 import type { Route } from "../App";
 
 type Props = {
@@ -40,7 +40,7 @@ function explain(err: unknown): string {
 }
 
 export default function Interview({ go, jobId }: Props) {
-  const { profile, patch, setInterview, setEvaluation } = useProfile();
+  const { profile, setInterview, setEvaluation } = useProfile();
   const [job, setJob] = useState<JobView | null>(null);
   const [session, setSession] = useState<InterviewSession | null>(null);
   const [state, setState] = useState<State>("idle");
@@ -88,7 +88,7 @@ export default function Interview({ go, jobId }: Props) {
     setEvaluation(null);
     setInterview(null);
     try {
-      const profileId = await ensureBackendProfile(profile, patch);
+      const profileId = requireConfirmedProfile(profile);
       const created = await startInterview(profileId, targetJobId, 8);
       setSession(created);
       setState("ready");

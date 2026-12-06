@@ -43,6 +43,7 @@ export type Profile = {
   /** 后端用户 / 确认后的画像 / 生成的草稿版本 */
   backendUserId?: string;
   backendProfileId?: string;
+  profileReviewed?: boolean;
   draftResumeId?: string;
   draftVersion?: number;
   /** 后端抽取拆出的原始经历，用于确认画像与生成简历 */

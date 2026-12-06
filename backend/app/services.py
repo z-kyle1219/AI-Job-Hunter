@@ -792,8 +792,10 @@ def _query_with_profile_defaults(
         roles = [
             role for role in capabilities.get("target_roles", []) if role.strip()
         ]
-        updates["role"] = (roles[0] if roles else "") or requirements.desired_role
-        notes.append("搜索方向取自画像的目标岗位")
+        role = (roles[0] if roles else "") or requirements.desired_role
+        if role != "求职方向待确认":
+            updates["role"] = role
+            notes.append("搜索方向取自画像的目标岗位")
 
     if not query.keywords:
         skills = [

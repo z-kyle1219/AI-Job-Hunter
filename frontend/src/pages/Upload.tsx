@@ -3,7 +3,7 @@ import Top from "../components/Top";
 import Band from "../components/Band";
 import { useProfile } from "../store";
 import { checklist } from "../types";
-import { ApiError, createUser, extractResume, type ExtractionResult } from "../api";
+import { ApiError, confirmProfile, createUser, extractResume, type ExtractionResult } from "../api";
 import type { Route } from "../App";
 
 type Status = { kind: "info" | "ok" | "err"; text: string };
@@ -14,6 +14,21 @@ export default function Upload({ go }: { go: (r: Route) => void }) {
   const [url, setUrl] = useState("");
   const [busy, setBusy] = useState(false);
   const [status, setStatus] = useState<Status | null>(null);
+  const [confirming, setConfirming] = useState(false);
+  const [reviewError, setReviewError] = useState<string | null>(null);
+
+  async function saveProfile() {
+    setConfirming(true);
+    setReviewError(null);
+    try {
+      const saved = await confirmProfile(profile);
+      patch({ backendProfileId: saved.id, profileReviewed: true });
+    } catch (err) {
+      setReviewError(err instanceof Error ? err.message : "画像保存失败");
+    } finally {
+      setConfirming(false);
+    }
+  }
 
   const resumeInput = useRef<HTMLInputElement>(null);
   const zipInput = useRef<HTMLInputElement>(null);
@@ -22,7 +37,7 @@ export default function Upload({ go }: { go: (r: Route) => void }) {
   const done = items.filter((i) => i.done).length;
 
   async function pickResume(file?: File) {
-    if (!file) return;
+    if (!file || confirming) return;
     const ext = file.name.toLowerCase().split(".").pop();
     if (ext !== "pdf" && ext !== "docx") {
       setStatus({ kind: "err", text: "后端目前只解析 PDF / DOCX，图片请先转成 PDF 再上传。" });
@@ -117,6 +132,7 @@ export default function Upload({ go }: { go: (r: Route) => void }) {
   }
 
   function clearResume() {
+    if (confirming) return;
     patch({
       resume: null,
       summary: undefined,
@@ -450,6 +466,44 @@ export default function Upload({ go }: { go: (r: Route) => void }) {
             </button>
           </aside>
         </div>
+
+        {profile.backendUserId && (
+          <section className="panel mt-24" aria-labelledby="profile-review-title">
+            <h2 id="profile-review-title" className="h2">核对求职画像</h2>
+            <fieldset disabled={busy || confirming}>
+              <label className="field">
+                <span>摘要</span>
+                <textarea value={profile.summary ?? ""} onChange={(event) =>
+                  patch({ summary: event.target.value, backendProfileId: undefined })
+                } />
+              </label>
+              <label className="field">
+                <span>技能（每行一项）</span>
+                <textarea key={profile.resumeId ?? profile.resume?.name} defaultValue={profile.skills?.join("\n") ?? ""} onChange={(event) =>
+                  patch({ skills: event.target.value.split("\n").map((value) => value.trim()).filter(Boolean), backendProfileId: undefined })
+                } />
+              </label>
+              <label className="field">
+                <span>经历（每行一项）</span>
+                <textarea key={profile.resumeId ?? profile.resume?.name} defaultValue={profile.experiences?.join("\n") ?? ""} onChange={(event) =>
+                  patch({ experiences: event.target.value.split("\n").map((value) => value.trim()).filter(Boolean), backendProfileId: undefined })
+                } />
+              </label>
+              <div className="row wrap mt-16" style={{ gap: 8 }}>
+                <button className="pill solid" type="button" disabled={!!profile.backendProfileId} onClick={() => void saveProfile()}>
+                  {confirming ? "保存中…" : profile.backendProfileId ? "画像已确认" : "确认画像"}
+                </button>
+                <button className="pill" type="button" onClick={() => go("jobs")}>
+                  {profile.backendProfileId ? "去筛选岗位" : "稍后确认，先看岗位"}
+                </button>
+              </div>
+            </fieldset>
+            {reviewError && <p role="alert" className="small warn mt-8">{reviewError}</p>}
+            {!!profile.backendProfileId && !!profile.recommendedRoles?.length && (
+              <p className="small mt-16">AI 建议方向（仅供参考） · {profile.recommendedRoles.join("、")}</p>
+            )}
+          </section>
+        )}
 
         <div
           className="row between wrap mt-48"

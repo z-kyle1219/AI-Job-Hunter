@@ -67,6 +67,7 @@ function clearedProfile(prev: Profile): Profile {
     ...prev,
     backendUserId: undefined,
     backendProfileId: undefined,
+    profileReviewed: undefined,
     resume: null,
     resumeId: null,
     summary: undefined,
@@ -87,6 +88,7 @@ export function ProfileProvider({ children }: { children: ReactNode }) {
   const [profile, setProfile] = useState<Profile>(() => ({
     ...EMPTY_PROFILE,
     ...restored.profile,
+    backendProfileId: restored.profile?.profileReviewed ? restored.profile.backendProfileId : undefined,
     target: { ...EMPTY_PROFILE.target, ...restored.profile?.target },
   }));
   const [interview, setInterview] = useState<InterviewResult | null>(restored.interview ?? null);

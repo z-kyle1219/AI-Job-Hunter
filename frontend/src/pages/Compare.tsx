@@ -4,7 +4,6 @@ import Band from "../components/Band";
 import { useProfile } from "../store";
 import { ApiError, getJob, matchJob, type JobMatch } from "../api";
 import { matchColumns, toJobView, type JobView } from "../jobs";
-import { ensureBackendProfile } from "../profileSync";
 import type { Route } from "../App";
 
 type Props = {
@@ -14,7 +13,8 @@ type Props = {
 type Picked = { job: JobView; match: JobMatch | null };
 
 export default function Compare({ go }: Props) {
-  const { profile, patch, compare, toggleCompare } = useProfile();
+  const { profile, compare, toggleCompare } = useProfile();
+  const profileId = profile.backendProfileId;
   const [picked, setPicked] = useState<Picked[]>([]);
   const [status, setStatus] = useState<"loading" | "ready" | "error">("loading");
   const [error, setError] = useState<string | null>(null);
@@ -38,8 +38,7 @@ export default function Compare({ go }: Props) {
         const views = rows.map(toJobView);
         let matches: (JobMatch | null)[] = views.map(() => null);
 
-        if (profile.backendUserId) {
-          const profileId = await ensureBackendProfile(profile, patch);
+        if (profileId) {
           matches = await Promise.all(
             views.map((view) =>
               matchJob(profileId, view.id).catch((err: unknown) => {
@@ -65,7 +64,7 @@ export default function Compare({ go }: Props) {
       cancelled = true;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [key, profile.backendUserId]);
+  }, [key, profileId]);
 
   const sorted = [...picked].sort((a, b) => {
     const score = (item: Picked) => (item.match ? item.match.score : -1);

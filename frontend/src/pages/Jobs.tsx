@@ -18,7 +18,6 @@ import {
   type JobView,
   type Verify,
 } from "../jobs";
-import { ensureBackendProfile } from "../profileSync";
 import type { Employment } from "../types";
 import type { Route } from "../App";
 
@@ -28,6 +27,7 @@ type Props = {
 };
 
 type ApiState = "loading" | "ready" | "error";
+type SearchMode = "browse" | "preferences" | "profile";
 
 type Row = { job: JobView; candidate: JobCandidate | null };
 
@@ -45,9 +45,13 @@ function errText(err: unknown): string {
 export default function Jobs({ go, onPick }: Props) {
   const { profile, patch, compare } = useProfile();
   const [editing, setEditing] = useState(false);
+  const [mode, setMode] = useState<SearchMode>("browse");
+  const [salary, setSalary] = useState("");
+  const [salaryMin, setSalaryMin] = useState<number | null>(null);
   const [role, setRole] = useState(profile.target.role ?? "");
   const [city, setCity] = useState(profile.target.city ?? "");
-  const [emp, setEmp] = useState<Employment>(profile.target.employment ?? "实习");
+  const [emp, setEmp] = useState<Employment | "">(profile.target.employment ?? "");
+  const profileId = profile.backendProfileId;
 
   const [jobs, setJobs] = useState<JobView[]>([]);
   const [search, setSearch] = useState<JobSearchResult | null>(null);
@@ -61,6 +65,7 @@ export default function Jobs({ go, onPick }: Props) {
     let cancelled = false;
     setState("loading");
     setError(null);
+    setSearch(null);
 
     void (async () => {
       try {
@@ -68,22 +73,19 @@ export default function Jobs({ go, onPick }: Props) {
         if (cancelled) return;
         setJobs(stored.map(toJobView));
 
-        if (!profile.backendUserId) {
-          setSearch(null);
+        if (mode === "browse" || (mode === "profile" && !profileId)) {
           setState("ready");
           return;
         }
 
-        const profileId = await ensureBackendProfile(profile, patch);
-        if (cancelled) return;
-
         const result = await searchJobs({
-          profile_id: profileId,
+          ...(mode === "profile" && profileId ? { profile_id: profileId } : {}),
           query: {
             role: profile.target.role ?? "",
-            keywords: profile.skills ?? [],
             locations: profile.target.city ? [profile.target.city] : [],
             employment_type: employmentTypeOf(profile.target.employment),
+            salary_min: salaryMin,
+            salary_period: "month",
             limit: 20,
           },
         });
@@ -102,7 +104,9 @@ export default function Jobs({ go, onPick }: Props) {
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [
-    profile.backendUserId,
+    mode,
+    profileId,
+    salaryMin,
     profile.target.role,
     profile.target.city,
     profile.target.employment,
@@ -119,29 +123,27 @@ export default function Jobs({ go, onPick }: Props) {
         const view = byId.get(candidate.job_id);
         if (view) matched.push({ job: view, candidate });
       }
-      const shown = new Set(matched.map((row) => row.job.id));
-      const rest: Row[] = jobs
-        .filter((job) => !shown.has(job.id))
-        .map((job) => ({ job, candidate: null }));
-      return [...matched, ...rest].sort(
-        (a, b) => tier(a.job) - tier(b.job) || (b.candidate?.score ?? 0) - (a.candidate?.score ?? 0)
-      );
+      return matched;
     }
 
-    return jobs.map((job) => ({ job, candidate: null })).sort((a, b) => tier(a.job) - tier(b.job));
-  }, [jobs, search]);
+    return mode === "browse"
+      ? jobs.map((job) => ({ job, candidate: null })).sort((a, b) => tier(a.job) - tier(b.job))
+      : [];
+  }, [jobs, mode, search]);
 
   const verified = rows.filter((row) => row.job.verify === "ok").length;
   const hasTarget = !!(profile.target.city || profile.target.role);
 
-  function save() {
+  function save(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
     patch({
       target: {
         role: role.trim() || undefined,
         city: city.trim() || undefined,
-        employment: emp,
+        employment: emp || undefined,
       },
     });
+    setSalaryMin(salary ? Number(salary) : null);
     setEditing(false);
   }
 
@@ -174,6 +176,32 @@ export default function Jobs({ go, onPick }: Props) {
       <main className="page">
         <div className="eyebrow">B 区 · 岗位</div>
         <h1 className="h1 mt-16">哪个值得投？</h1>
+        <div className="row wrap mt-16" role="group" aria-label="岗位筛选模式" style={{ gap: 8 }}>
+          {([
+            ["browse", "仅浏览"],
+            ["preferences", "仅按偏好"],
+            ["profile", "结合简历与画像"],
+          ] as const).map(([value, label]) => (
+            <button
+              key={value}
+              className={mode === value ? "pill solid" : "pill"}
+              aria-pressed={mode === value}
+              type="button"
+              onClick={() => {
+                if (mode !== value) setSearch(null);
+                setMode(value);
+                setEditing(value !== "browse");
+              }}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
+        {mode === "profile" && !profileId && (
+          <button className="pill mt-16" type="button" onClick={() => go("upload")}>
+            去档案页确认画像
+          </button>
+        )}
         <p className="lead">
           点进去看它为什么匹配，不只是给一个分。失效的岗位会留在名录里，划掉，但不抹掉。
         </p>
@@ -194,14 +222,14 @@ export default function Jobs({ go, onPick }: Props) {
             >
               {collecting ? "采集中……" : "从来源采集"}
             </button>
-            <button className="pill sm" type="button" onClick={() => setEditing((v) => !v)}>
+            {mode !== "browse" && <button className="pill sm" type="button" onClick={() => setEditing((v) => !v)}>
               {editing ? "收起" : hasTarget ? "修改条件" : "设定条件"}
-            </button>
+            </button>}
           </div>
         </div>
 
         {editing && (
-          <div className="panel mt-16">
+          <form className="panel mt-16" onSubmit={save}>
             <div className="row wrap" style={{ gap: 16, alignItems: "flex-end" }}>
               <label className="field" style={{ flex: "1 1 200px", marginTop: 0 }}>
                 <span>岗位方向</span>
@@ -215,8 +243,9 @@ export default function Jobs({ go, onPick }: Props) {
                 <span>类型</span>
                 <select
                   value={emp}
-                  onChange={(e) => setEmp(e.target.value as Employment)}
+                  onChange={(e) => setEmp(e.target.value as Employment | "")}
                 >
+                  <option value="">不限</option>
                   {EMPLOYMENT_OPTIONS.map((option) => (
                     <option key={option.value} value={option.label}>
                       {option.label}
@@ -224,11 +253,15 @@ export default function Jobs({ go, onPick }: Props) {
                   ))}
                 </select>
               </label>
-              <button className="pill solid" onClick={save} type="button">
+              <label className="field" style={{ flex: "1 1 140px", marginTop: 0 }}>
+                <span>月薪下限（元）</span>
+                <input type="number" min="0" step="1" value={salary} onChange={(e) => setSalary(e.target.value)} />
+              </label>
+              <button className="pill solid" type="submit">
                 保存
               </button>
             </div>
-          </div>
+          </form>
         )}
 
         <div className="row between wrap mt-24" style={{ gap: 12 }}>
@@ -243,7 +276,7 @@ export default function Jobs({ go, onPick }: Props) {
             {state === "ready" &&
               (search
                 ? `检索扫描 ${search.total_scanned} 条 · 排除 ${search.excluded.length} 条`
-                : "岗位库直出 · 登录并上传简历后可算匹配分")}
+                : mode === "browse" ? "岗位库" : "")}
             {state === "error" && "岗位库读取失败"}
           </span>
           {state === "error" && (
@@ -259,13 +292,7 @@ export default function Jobs({ go, onPick }: Props) {
             {error}
           </p>
         )}
-        {!profile.backendUserId && (
-          <p className="small mt-8">
-            当前未登录：这里显示的是岗位库原样列表，没有匹配分。登录并上传简历后会逐条打分。
-          </p>
-        )}
-
-        {state === "ready" && rows.length === 0 ? (
+        {state === "ready" && rows.length === 0 && (mode !== "profile" || profileId) ? (
           <div className="panel mt-24">
             <div className="eyebrow">岗位库 · 0 条</div>
             <p className="h3 mt-8">还没有可推荐的岗位</p>

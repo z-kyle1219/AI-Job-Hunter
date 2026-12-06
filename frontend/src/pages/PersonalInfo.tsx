@@ -10,7 +10,7 @@ import {
   type PendingField,
 } from "../api";
 import { emailLooksValid } from "../email";
-import { ensureBackendProfile } from "../profileSync";
+import { requireConfirmedProfile } from "../profileSync";
 import type { Route } from "../App";
 
 type Props = {
@@ -40,7 +40,7 @@ function splitLinks(value: string): string[] {
 }
 
 export default function PersonalInfo({ go }: Props) {
-  const { profile, patch, user } = useProfile();
+  const { profile, user } = useProfile();
   const [form, setForm] = useState<Form>(EMPTY_FORM);
   const [pending, setPending] = useState<PendingField[]>([]);
   const [state, setState] = useState<State>(profile.backendUserId ? "loading" : "nologin");
@@ -58,7 +58,7 @@ export default function PersonalInfo({ go }: Props) {
 
     void (async () => {
       try {
-        const profileId = await ensureBackendProfile(profile, patch);
+        const profileId = requireConfirmedProfile(profile);
         const [apiProfile, fields] = await Promise.all([
           getProfile(profileId),
           getPendingFields(profileId),
