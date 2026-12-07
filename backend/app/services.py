@@ -9,7 +9,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from .agents import CareerAnalystAgent
-from .chunking import DEFAULT_MAX_CHUNK_TOKENS
+from .chunking import DEFAULT_MAX_CHUNK_TOKENS, Block
 from .filters import (
     REMOTE_MARKERS,
     FilterOutcome,
@@ -395,7 +395,9 @@ def base_resume_content(
 
 
 def save_base_resume(
-    session: Session, profile: UserProfile, response: ResumeDraftResponse
+    session: Session, profile: UserProfile, response: ResumeDraftResponse,
+    *,
+    materials: Sequence[Block] | None = None,
 ) -> Resume:
     """Store a base draft as the next version of this profile's resume.
 
@@ -420,13 +422,19 @@ def save_base_resume(
         if (record.content or {}).get("profile_id") == profile.id
     ]
     version = max((record.version for record in history), default=0) + 1
+    content = base_resume_content(response, profile_id=profile.id)
+    if materials is not None:
+        content["chunks"] = [
+            {"section": block.section, "source": block.source, "text": block.text}
+            for block in materials
+        ]
     record = Resume(
         id=_id(),
         user_id=profile.user_id,
         source_type=BASE_DRAFT_SOURCE,
         source_name=f"基础简历草稿 v{version}",
         version=version,
-        content=base_resume_content(response, profile_id=profile.id),
+        content=content,
     )
     session.add(record)
     session.commit()
@@ -441,6 +449,7 @@ def draft_resume_for_profile(
     max_chunk_tokens: int = DEFAULT_MAX_CHUNK_TOKENS,
     *,
     persist: bool = False,
+    materials: Sequence[Block] | None = None,
 ) -> ResumeDraftResponse:
     """Draft a base resume from a stored profile and its source chunks.
 
@@ -466,6 +475,8 @@ def draft_resume_for_profile(
             blocks_from_stored_chunks((source.content or {}).get("chunks", []))
         )
 
+    if materials is not None:
+        blocks = list(materials)
     result = draft_resume(blocks, client, max_chunk_tokens=max_chunk_tokens)
     content = result.content or ResumeDraftContent()
     # The checklist travels with the draft: the moment a user sees a resume is
@@ -502,7 +513,7 @@ def draft_resume_for_profile(
     if not (persist and not result.degraded):
         return response
 
-    record = save_base_resume(session, profile, response)
+    record = save_base_resume(session, profile, response, materials=materials)
     return response.model_copy(
         update={"resume_id": record.id, "version": record.version}
     )

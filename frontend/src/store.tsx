@@ -79,6 +79,7 @@ function clearedProfile(prev: Profile): Profile {
     missingInformation: [],
     draftResumeId: undefined,
     draftVersion: undefined,
+    pendingResumeReview: undefined,
     answers: {},
   };
 }

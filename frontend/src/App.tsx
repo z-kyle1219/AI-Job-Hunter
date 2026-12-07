@@ -11,6 +11,7 @@ import Interview from "./pages/Interview";
 import Report from "./pages/Report";
 import Compare from "./pages/Compare";
 import ResumeDraft from "./pages/ResumeDraft";
+import NewResume from "./pages/NewResume";
 import Purchase from "./pages/Purchase";
 import PersonalInfo from "./pages/PersonalInfo";
 import Placeholder from "./pages/Placeholder";
@@ -22,6 +23,7 @@ export type Route =
   | "upload"
   | "resume"
   | "resume-draft"
+  | "resume-new"
   | "profile-info"
   | "jobs"
   | "job"
@@ -37,6 +39,7 @@ const TITLES: Record<Route, string> = {
   upload: "上传 · 建立求职档案",
   resume: "简历 · 选择方式",
   "resume-draft": "简历 · 草稿",
+  "resume-new": "生成新简历",
   "profile-info": "个人信息 · 补全清单",
   jobs: "岗位 · 搜索结果",
   job: "岗位 · 匹配详情",
@@ -80,6 +83,8 @@ export default function App() {
         <Resume go={go} />
       ) : route === "resume-draft" ? (
         <ResumeDraft go={go} />
+      ) : route === "resume-new" ? (
+        <NewResume go={go} />
       ) : route === "profile-info" ? (
         <PersonalInfo go={go} />
       ) : route === "jobs" ? (

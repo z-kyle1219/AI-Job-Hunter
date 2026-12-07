@@ -27,15 +27,11 @@ export default function Resume({ go }: { go: (r: Route) => void }) {
             <div className="eyebrow">01 / Create</div>
             <h2 className="h2 mt-8">生成一份新简历</h2>
             <p className="lead">
-              用你上传的档案和目标岗位，直接出一版可改的草稿。没写清的地方标成「待确认」，不替你编。
+              用项目文件、GitHub 仓库或你描述的经历生成一版简历。
             </p>
-            <div className="mt-16">
-              <div className="small">需要：个人档案 + 目标岗位</div>
-              <div className="small">一次生成 · 不满意可以再改一版</div>
-            </div>
             <button
               className="pill solid panel-cta"
-              onClick={() => go("resume-draft")}
+              onClick={() => go("resume-new")}
               type="button"
             >
               开始生成

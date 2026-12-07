@@ -25,6 +25,7 @@ export type Target = {
 };
 
 export type Profile = {
+  pendingResumeReview?: import("./api").ResumeDraft;
   resume: ResumeFile | null;
   projects: Project[];
   stories: string;

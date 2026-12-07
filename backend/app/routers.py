@@ -37,7 +37,8 @@ from .db import get_session
 from .extraction_service import ResumeExtractionService
 from .job_sources import SourceConfigError, SourceUnavailableError
 from .llm import DeepSeekClient, LLMClient, LLMError
-from .models import User
+from .models import Resume, User, UserProfile
+from .resume_materials import NewResumeRequest, material_blocks
 from .orchestrator import JobHuntOrchestrator
 from .schemas import (
     EmploymentType,
@@ -524,7 +525,9 @@ def extract_profile_from_bundle(
     responses={404: {"description": "the referenced user does not exist"}},
 )
 def confirm_extracted_profile(
-    data: ProfileConfirmationRequest, session: Session = Depends(_session)
+    data: ProfileConfirmationRequest,
+    session: Session = Depends(_session),
+    credentials: HTTPAuthorizationCredentials | None = Depends(_bearer_scheme),
 ) -> ProfileRead:
     """Save a reviewed extraction draft as the user's profile.
 
@@ -537,6 +540,13 @@ def confirm_extracted_profile(
     when they omit it the suggestions are copied but marked ``suggested``, so a
     direction nobody agreed to is never displayed as a decision.
     """
+
+    if data.resume_id:
+        resume = session.get(Resume, data.resume_id)
+        if resume and _is_materials_resume(resume):
+            user = current_user(credentials, session)
+            if user.id != resume.user_id or user.id != data.user_id:
+                raise HTTPException(status_code=404, detail="找不到简历")
 
     suggestions = [role.strip() for role in data.recommended_roles if role.strip()]
     if data.target_roles is None:
@@ -603,6 +613,22 @@ def draft_base_resume(
     )
 
 
+@router.post("/resumes/from-materials", response_model=ResumeDraftResponse)
+def draft_from_materials(
+    data: NewResumeRequest,
+    user: User = Depends(current_user),
+    session: Session = Depends(_session),
+) -> ResumeDraftResponse:
+    client = _llm_or_503()
+    try:
+        blocks = material_blocks(data)
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    # The stable draft-history key belongs to the account, even before it has a profile.
+    draft_context = UserProfile(id=f"materials:{user.id}", user_id=user.id)
+    return draft_resume_for_profile(session, draft_context, client, persist=True, materials=blocks)
+
+
 @router.post("/resumes", response_model=ResumeRead, status_code=201)
 def add_resume(data: ResumeCreate, session: Session = Depends(_session)) -> ResumeRead:
     resume = _or_404(lambda: create_resume(session, data))
@@ -610,8 +636,19 @@ def add_resume(data: ResumeCreate, session: Session = Depends(_session)) -> Resu
 
 
 @router.get("/resumes/{resume_id}", response_model=ResumeRead)
-def read_resume(resume_id: str, session: Session = Depends(_session)) -> ResumeRead:
-    return ResumeRead.model_validate(_or_404(lambda: get_resume(session, resume_id)))
+def read_resume(
+    resume_id: str,
+    session: Session = Depends(_session),
+    credentials: HTTPAuthorizationCredentials | None = Depends(_bearer_scheme),
+) -> ResumeRead:
+    resume = _or_404(lambda: get_resume(session, resume_id))
+    if _is_materials_resume(resume) and current_user(credentials, session).id != resume.user_id:
+        raise HTTPException(status_code=404, detail="找不到简历")
+    return ResumeRead.model_validate(resume)
+
+
+def _is_materials_resume(resume: Resume) -> bool:
+    return (resume.content or {}).get("profile_id") == f"materials:{resume.user_id}"
 
 
 @router.post("/jobs", response_model=JobRead, status_code=201)

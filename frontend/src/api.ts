@@ -271,7 +271,7 @@ export type ApiProfile = {
 };
 
 /** 人工确认节点：把前端档案映射成后端画像并落库，返回完整画像。 */
-export async function confirmProfile(profile: Profile): Promise<ApiProfile> {
+export async function confirmProfile(profile: Profile, reviewed?: ExtractedProfile): Promise<ApiProfile> {
   if (!profile.backendUserId) throw new Error("还没有建立后端用户，请先上传简历。");
 
   const employmentType = employmentTypeOf(profile.target.employment) ?? "internship";
@@ -283,7 +283,7 @@ export async function confirmProfile(profile: Profile): Promise<ApiProfile> {
       locations: profile.target.city ? [profile.target.city] : [],
       ...(profile.target.employment ? { employment_type: employmentType } : {}),
     },
-    profile: toProfileInput(profile),
+    profile: reviewed ?? toProfileInput(profile),
     // 上一次补全过的电话 / 城市不能因为重新确认而被清空，这里不重复提交
     recommended_roles: profile.recommendedRoles ?? [],
     target_roles: profile.target.role ? [profile.target.role] : [],
@@ -379,8 +379,18 @@ type RawDraft = {
 };
 
 export async function draftResume(profileId: string): Promise<ResumeDraft> {
-  const data = await request<RawDraft>("/api/v1/resumes/draft", jsonBody({ profile_id: profileId }));
+  return parseDraft(await request<RawDraft>("/api/v1/resumes/draft", jsonBody({ profile_id: profileId })));
+}
 
+export async function draftFromMaterials(materials: {
+  experience: string;
+  github_url: string;
+  files: { name: string; text: string }[];
+}): Promise<ResumeDraft> {
+  return parseDraft(await request<RawDraft>("/api/v1/resumes/from-materials", jsonBody(materials)));
+}
+
+function parseDraft(data: RawDraft): ResumeDraft {
   return {
     profileId: data.profile_id,
     resumeId: data.resume_id,
