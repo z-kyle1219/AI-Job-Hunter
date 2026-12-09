@@ -40,6 +40,7 @@ from .llm import DeepSeekClient, LLMClient, LLMError
 from .models import Resume, User, UserProfile
 from .resume_materials import NewResumeRequest, material_blocks
 from .orchestrator import JobHuntOrchestrator
+from .resume_draft import blocks_from_stored_chunks
 from .schemas import (
     EmploymentType,
     JobStatus,
@@ -624,6 +625,13 @@ def draft_from_materials(
         blocks = material_blocks(data)
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
+    if data.source_resume_id:
+        source = session.get(Resume, data.source_resume_id)
+        if source is None or source.user_id != user.id:
+            raise HTTPException(status_code=404, detail="找不到原简历")
+        blocks = blocks_from_stored_chunks((source.content or {}).get("chunks", [])) + blocks
+    if not blocks:
+        raise HTTPException(status_code=422, detail="请至少填写或选择一份材料")
     # The stable draft-history key belongs to the account, even before it has a profile.
     draft_context = UserProfile(id=f"materials:{user.id}", user_id=user.id)
     return draft_resume_for_profile(session, draft_context, client, persist=True, materials=blocks)

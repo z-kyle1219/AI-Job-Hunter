@@ -317,7 +317,7 @@ export default function Upload({ go }: { go: (r: Route) => void }) {
                         <span style={{ flex: 1, minWidth: 160 }}>
                           <b>{p.name}</b>
                           <span className="small" style={{ display: "block" }}>
-                            {p.source === "github" ? "GitHub" : "压缩包"} · 已加入
+                            {p.source === "github" ? "GitHub · 已加入" : "压缩包 · 已记录文件名"}
                           </span>
                         </span>
                         <button
@@ -448,8 +448,18 @@ export default function Upload({ go }: { go: (r: Route) => void }) {
               </ul>
             </div>
             <p className="lead">
-              至少完成「个人简历」，右侧的匹配档案才有内容可生成。
+              可以用已加入的 GitHub 项目或填写的经历生成简历。
             </p>
+            <div className="row wrap mt-16" style={{ gap: 8 }}>
+              <button className="pill solid" type="button" onClick={() => go("resume-new")}>
+                生成新简历
+              </button>
+              {profile.resumeId && (
+                <button className="pill" type="button" onClick={() => go("resume-update")}>
+                  更新已有简历
+                </button>
+              )}
+            </div>
             <button
               className="linkish mt-8"
               type="button"

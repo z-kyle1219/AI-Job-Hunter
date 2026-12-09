@@ -5,7 +5,7 @@ import type { Route } from "../App";
 
 export default function Resume({ go }: { go: (r: Route) => void }) {
   const { profile } = useProfile();
-  const hasResume = !!profile.resume;
+  const hasResume = !!profile.resumeId;
 
   return (
     <div className="shell" id="main">
@@ -47,12 +47,12 @@ export default function Resume({ go }: { go: (r: Route) => void }) {
             </div>
             <h2 className={hasResume ? "h2 mt-8" : "h2 mt-8 muted"}>修改已有简历</h2>
             <p className="lead">
-              读你上传的那份，先诊断问题（空泛、缺证据、冗余），再直接给你一版改好的。
+              使用已有简历和你选择的补充材料生成更新稿。
             </p>
             <div className="small mt-16">
               {hasResume ? (
                 <>
-                  使用：{profile.resume?.name}
+                  使用：{profile.resume?.name ?? "已保存的简历"}
                   <br />
                   已解析 · 可直接开始
                 </>
@@ -67,10 +67,10 @@ export default function Resume({ go }: { go: (r: Route) => void }) {
             {hasResume ? (
               <button
                 className="pill solid panel-cta"
-                onClick={() => go("resume-draft")}
+                onClick={() => go("resume-update")}
                 type="button"
               >
-                开始诊断
+                更新已有简历
               </button>
             ) : (
               <button className="pill panel-cta" onClick={() => go("upload")} type="button">

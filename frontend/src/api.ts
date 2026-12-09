@@ -384,7 +384,9 @@ export async function draftResume(profileId: string): Promise<ResumeDraft> {
 
 export async function draftFromMaterials(materials: {
   experience: string;
-  github_url: string;
+  github_url?: string;
+  github_urls?: string[];
+  source_resume_id?: string;
   files: { name: string; text: string }[];
 }): Promise<ResumeDraft> {
   return parseDraft(await request<RawDraft>("/api/v1/resumes/from-materials", jsonBody(materials)));

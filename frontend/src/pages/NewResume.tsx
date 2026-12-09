@@ -5,10 +5,16 @@ import Top from "../components/Top";
 import { useProfile } from "../store";
 import type { Route } from "../App";
 
-export default function NewResume({ go }: { go: (route: Route) => void }) {
+export default function NewResume({ go, updating }: { go: (route: Route) => void; updating: boolean }) {
   const { profile, patch, user } = useProfile();
   const [login, setLogin] = useState(false);
-  const [experience, setExperience] = useState("");
+  const [experience, setExperience] = useState(profile.stories);
+  const repositories = profile.projects
+    .filter((item) => item.source === "github" && /^[\w-]+\/[\w.-]+$/.test(item.name))
+    .sort((a, b) => Number(b.isMain) - Number(a.isMain));
+  const [excluded, setExcluded] = useState<string[]>([]);
+  const selectedRepos = repositories.filter((item) => !excluded.includes(item.id));
+  const sourceResumeId = updating ? profile.resumeId ?? undefined : undefined;
   const [github, setGithub] = useState("");
   const [files, setFiles] = useState<File[]>([]);
   const [draft, setDraft] = useState<ResumeDraft | null>(profile.pendingResumeReview ?? null);
@@ -50,7 +56,13 @@ export default function NewResume({ go }: { go: (route: Route) => void }) {
       if (materials.some((file) => file.text.length > 16000)) {
         throw new Error("每份文件最多 16000 个字符。");
       }
-      const result = await draftFromMaterials({ experience, github_url: github, files: materials });
+      const result = await draftFromMaterials({
+        experience,
+        github_url: github,
+        github_urls: selectedRepos.map((item) => `https://github.com/${item.name}`),
+        source_resume_id: sourceResumeId,
+        files: materials,
+      });
       if (result.degraded || !result.resumeId) {
         throw new Error(result.notes.join(" · ") || "草稿未通过校验，请补充材料后重试。");
       }
@@ -95,9 +107,23 @@ export default function NewResume({ go }: { go: (route: Route) => void }) {
     <div className="shell" id="main">
       <Top onHome={() => go("home")} back={{ label: "返回简历", onClick: () => go("resume") }} />
       <main className="page">
-        <h1 className="h2">生成新简历</h1>
+        <h1 className="h2">{updating ? "更新已有简历" : "生成新简历"}</h1>
+        {updating && !sourceResumeId && <p className="small mt-16">请先在档案页上传已有简历。</p>}
         <form className="mt-24" onSubmit={generate}>
           <fieldset disabled={busy}>
+            {repositories.length > 0 && (
+              <fieldset>
+                <legend>档案中的 GitHub 项目</legend>
+                {repositories.map((item) => (
+                  <label className="row mt-8" key={item.id} style={{ gap: 8 }}>
+                    <input type="checkbox" checked={!excluded.includes(item.id)} onChange={(event) => {
+                      setExcluded(event.target.checked ? excluded.filter((id) => id !== item.id) : [...excluded, item.id]);
+                    }} />
+                    {item.name}
+                  </label>
+                ))}
+              </fieldset>
+            )}
             <label className="field">
               <span>个人经历与项目分工</span>
               <textarea maxLength={16000} value={experience} onChange={(event) => setExperience(event.target.value)} />
@@ -133,8 +159,8 @@ export default function NewResume({ go }: { go: (route: Route) => void }) {
                 ))}
               </ul>
             )}
-            <button className="pill solid mt-16" type="submit" disabled={!experience.trim() && !github.trim() && !files.length}>
-              {busy && !draft ? "生成中…" : draft ? "生成新版本" : "生成简历"}
+            <button className="pill solid mt-16" type="submit" disabled={updating ? !sourceResumeId : !experience.trim() && !github.trim() && !files.length && !selectedRepos.length}>
+              {busy && !draft ? "生成中…" : updating ? "生成更新稿" : draft ? "生成新版本" : "生成简历"}
             </button>
           </fieldset>
         </form>

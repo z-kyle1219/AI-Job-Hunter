@@ -24,6 +24,7 @@ export type Route =
   | "resume"
   | "resume-draft"
   | "resume-new"
+  | "resume-update"
   | "profile-info"
   | "jobs"
   | "job"
@@ -40,6 +41,7 @@ const TITLES: Record<Route, string> = {
   resume: "简历 · 选择方式",
   "resume-draft": "简历 · 草稿",
   "resume-new": "生成新简历",
+  "resume-update": "更新已有简历",
   "profile-info": "个人信息 · 补全清单",
   jobs: "岗位 · 搜索结果",
   job: "岗位 · 匹配详情",
@@ -83,8 +85,8 @@ export default function App() {
         <Resume go={go} />
       ) : route === "resume-draft" ? (
         <ResumeDraft go={go} />
-      ) : route === "resume-new" ? (
-        <NewResume go={go} />
+      ) : route === "resume-new" || route === "resume-update" ? (
+        <NewResume key={route} go={go} updating={route === "resume-update"} />
       ) : route === "profile-info" ? (
         <PersonalInfo go={go} />
       ) : route === "jobs" ? (
