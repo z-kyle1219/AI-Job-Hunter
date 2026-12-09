@@ -98,7 +98,7 @@ export default function App() {
           }}
         />
       ) : route === "job" ? (
-        <JobDetail go={go} jobId={jobId ?? ""} />
+        <JobDetail key={jobId} go={go} jobId={jobId ?? ""} />
       ) : route === "archive" ? (
         <Archive go={go} />
       ) : route === "interview" ? (

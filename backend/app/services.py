@@ -44,6 +44,7 @@ from .schemas import (
     FitReport,
     JobInput,
     JobRequirement,
+    JobRequirementSet,
     JobStatus,
     PendingField,
     ProfileInput,
@@ -949,7 +950,27 @@ def create_job_match(
     profile = get_profile(session, data.user_profile_id)
     job = get_job(session, data.job_id)
 
-    requirements = UserRequirements.model_validate(profile.requirements)
+    candidate = _profile_input(profile)
+    report, outcome, _ = score_job_snapshot(
+        session, job, candidate, UserRequirements.model_validate(profile.requirements), client
+    )
+    match = _fit_report_to_job_match(
+        report, id=_id(), user_profile_id=data.user_profile_id,
+        job_id=data.job_id, unknowns=outcome.unknowns,
+    )
+    session.add(match)
+    session.commit()
+    session.refresh(match)
+    return match
+
+
+def score_job_snapshot(
+    session: Session,
+    job: Job,
+    candidate: ProfileInput,
+    requirements: UserRequirements,
+    client: LLMClient | None,
+) -> tuple[FitReport, FilterOutcome, JobRequirementSet | None]:
     outcome = hard_filter(job, requirements)
     if not outcome.passed:
         raise ConstraintRejectedError(outcome)
@@ -959,22 +980,12 @@ def create_job_match(
     )
 
     report = CareerAnalystAgent().run(
-        _profile_input(profile),
+        candidate,
         _job_input(job, requirements.employment_type),
         requirement_set,
     )
     report.notes.append(requirement_note)
-    match = _fit_report_to_job_match(
-        report,
-        id=_id(),
-        user_profile_id=data.user_profile_id,
-        job_id=data.job_id,
-        unknowns=outcome.unknowns,
-    )
-    session.add(match)
-    session.commit()
-    session.refresh(match)
-    return match
+    return report, outcome, requirement_set
 
 
 def get_job_match(session: Session, match_id: str) -> JobMatch:

@@ -149,6 +149,18 @@ class Job(Base):
     )
 
 
+class JobWorkflow(Base):
+    __tablename__ = "job_workflows"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True)
+    user_id: Mapped[str] = mapped_column(ForeignKey("users.id"), index=True)
+    jd_revision_id: Mapped[str] = mapped_column(String(36), unique=True)
+    source_job_id: Mapped[str | None] = mapped_column(String(36))
+    jd: Mapped[dict[str, Any]] = mapped_column(JSON)
+    baseline: Mapped[dict[str, Any] | None] = mapped_column(JSON(none_as_null=True))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now)
+
+
 class JobMatch(Base):
     __tablename__ = "job_matches"
 

@@ -38,7 +38,8 @@ from .extraction_service import ResumeExtractionService
 from .job_sources import SourceConfigError, SourceUnavailableError
 from .jd_image import ScreenshotJD, extract_screenshot
 from .llm import DeepSeekClient, LLMClient, LLMError
-from .models import Resume, User, UserProfile
+from .models import JobWorkflow, Resume, User, UserProfile
+from .job_workflow import WorkflowStart, WorkflowRead, start_workflow, baseline_workflow
 from .resume_materials import NewResumeRequest, material_blocks
 from .orchestrator import JobHuntOrchestrator
 from .resume_draft import blocks_from_stored_chunks
@@ -683,6 +684,28 @@ async def extract_job_screenshot(request: Request, _: User = Depends(current_use
         raise HTTPException(status_code=422, detail=str(exc)) from exc
     except RuntimeError as exc:
         raise HTTPException(status_code=503, detail=str(exc)) from exc
+
+
+@router.post("/job-workflows", response_model=WorkflowRead, status_code=201)
+def create_job_workflow(data: WorkflowStart, user: User = Depends(current_user), session: Session = Depends(_session)):
+    return start_workflow(session, user.id, data)
+
+
+def _owned_workflow(session: Session, user: User, run_id: str) -> JobWorkflow:
+    run = session.get(JobWorkflow, run_id)
+    if run is None or run.user_id != user.id:
+        raise HTTPException(status_code=404, detail="找不到求职任务")
+    return run
+
+
+@router.get("/job-workflows/{run_id}", response_model=WorkflowRead)
+def read_job_workflow(run_id: str, user: User = Depends(current_user), session: Session = Depends(_session)):
+    return _owned_workflow(session, user, run_id)
+
+
+@router.post("/job-workflows/{run_id}/baseline", response_model=WorkflowRead)
+def match_job_workflow(run_id: str, user: User = Depends(current_user), session: Session = Depends(_session)):
+    return baseline_workflow(session, _owned_workflow(session, user, run_id), _optional_client())
 
 
 @router.post("/jobs", response_model=JobRead, status_code=201)

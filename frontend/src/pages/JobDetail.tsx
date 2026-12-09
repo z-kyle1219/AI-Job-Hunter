@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import Top from "../components/Top";
 import Band from "../components/Band";
 import { useProfile } from "../store";
-import { ApiError, getJob, matchJob, type JobMatch } from "../api";
+import { ApiError, getJob, scoreJobWorkflow, startJobWorkflow, type JobMatch } from "../api";
 import { matchColumns, requirementStatusLabel, toJobView, type JobView } from "../jobs";
 import type { Route } from "../App";
 
@@ -22,6 +22,7 @@ export default function JobDetail({ go, jobId }: Props) {
   const { profile, compare, toggleCompare } = useProfile();
   const profileId = profile.backendProfileId;
   const [scoreRequested, setScoreRequested] = useState(false);
+  const [workflowId, setWorkflowId] = useState<string | null>(null);
   const [job, setJob] = useState<JobView | null>(null);
   const [match, setMatch] = useState<JobMatch | null>(null);
   const [constraint, setConstraint] = useState<string | null>(null);
@@ -52,8 +53,19 @@ export default function JobDetail({ go, jobId }: Props) {
 
         if (profileId && scoreRequested) {
           try {
-            const result = await matchJob(profileId, jobId);
-            if (!cancelled) setMatch(result);
+            const runId = workflowId ?? (await startJobWorkflow({ job_id: jobId })).id;
+            if (cancelled) return;
+            setWorkflowId(runId);
+            const run = await scoreJobWorkflow(runId);
+            if (!cancelled && run.baseline) {
+              setMatch({
+                ...run.baseline.result,
+                id: run.baseline.id,
+                user_profile_id: run.baseline.profile_id,
+                job_id: jobId,
+                created_at: run.baseline.created_at,
+              });
+            }
           } catch (err) {
             // 422 = 硬性条件被确定性规则挡下，不是故障，照实说差在哪
             if (err instanceof ApiError && err.status === 422) {

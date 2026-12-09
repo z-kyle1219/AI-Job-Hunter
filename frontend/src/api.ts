@@ -583,6 +583,21 @@ export function matchJob(profileId: string, jobId: string): Promise<JobMatch> {
   );
 }
 
+type WorkflowScore = Omit<JobMatch, "id" | "user_profile_id" | "job_id" | "created_at">;
+export type JobWorkflow = {
+  id: string;
+  jd_revision_id: string;
+  baseline: { id: string; created_at: string; profile_id: string; result: WorkflowScore } | null;
+};
+
+export function startJobWorkflow(target: { job_id: string } | { screenshot: ScreenshotJD }) {
+  return request<JobWorkflow>("/api/v1/job-workflows", jsonBody(target));
+}
+
+export function scoreJobWorkflow(runId: string) {
+  return request<JobWorkflow>(`/api/v1/job-workflows/${runId}/baseline`, jsonBody({}));
+}
+
 /* ---------- 模拟面试 ---------- */
 
 export type InterviewTurn = {

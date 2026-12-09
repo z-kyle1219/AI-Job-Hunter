@@ -1,5 +1,6 @@
 import { useState } from "react";
-import { extractJobScreenshot, getToken, type ScreenshotJD } from "../api";
+import { extractJobScreenshot, getToken, scoreJobWorkflow, startJobWorkflow, type JobWorkflow, type ScreenshotJD } from "../api";
+import { useProfile } from "../store";
 import LoginModal from "./LoginModal";
 
 const FIELDS = {
@@ -11,6 +12,8 @@ const FIELDS = {
 } satisfies Record<keyof ScreenshotJD, string>;
 
 export default function JobScreenshot() {
+  const { profile } = useProfile();
+  const [run, setRun] = useState<JobWorkflow | null>(null);
   const [file, setFile] = useState<File | null>(null);
   const [draft, setDraft] = useState<ScreenshotJD | null>(null);
   const [busy, setBusy] = useState(false);
@@ -27,12 +30,26 @@ export default function JobScreenshot() {
     setBusy(true);
     setError("");
     setDraft(null);
+    setRun(null);
     setCopied(false);
     try {
       if (file.size > 5 * 1024 * 1024) throw new Error("截图不能超过 5 MB");
       setDraft(await extractJobScreenshot(file));
     } catch (err) {
       setError(err instanceof Error ? err.message : "识别失败，请重新上传。");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function saveOrScore() {
+    if (!draft || busy) return;
+    setBusy(true);
+    setError("");
+    try {
+      setRun(run ? await scoreJobWorkflow(run.id) : await startJobWorkflow({ screenshot: draft }));
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "操作失败，请重试。");
     } finally {
       setBusy(false);
     }
@@ -47,6 +64,7 @@ export default function JobScreenshot() {
           onChange={(event) => {
             setFile(event.target.files?.[0] ?? null);
             setDraft(null);
+            setRun(null);
             setError("");
             setCopied(false);
           }} />
@@ -60,8 +78,10 @@ export default function JobScreenshot() {
           {(Object.keys(FIELDS) as (keyof ScreenshotJD)[]).map((field) => {
             const props = {
               value: draft[field],
+              disabled: busy,
               onChange: (event: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => {
                 setDraft({ ...draft, [field]: event.target.value });
+                setRun(null);
                 setCopied(false);
               },
             };
@@ -72,6 +92,18 @@ export default function JobScreenshot() {
               </label>
             );
           })}
+          <button className="pill solid mt-8" type="button"
+            disabled={busy || !!run?.baseline || (!!run && !profile.backendProfileId)}
+            onClick={() => void saveOrScore()}>
+            {run?.baseline ? "已完成首次匹配" : run ? "测试匹配度" : "确认并保存个人 JD"}
+          </button>
+          {run && <p className="small mt-8">{profile.backendProfileId ? "个人 JD 已保存" : "个人 JD 已保存，确认求职画像后可测试匹配度。"}</p>}
+          {run?.baseline && (
+            <div className="mt-8">
+              <p>匹配度 {Math.round(run.baseline.result.score * 100)}%</p>
+              <ul>{run.baseline.result.gaps.map((gap, index) => <li key={index}>{gap}</li>)}</ul>
+            </div>
+          )}
           <button className="pill mt-8" type="button" onClick={async () => {
             try {
               const text = (Object.keys(FIELDS) as (keyof ScreenshotJD)[])
