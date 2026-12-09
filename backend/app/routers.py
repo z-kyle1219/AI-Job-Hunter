@@ -659,6 +659,8 @@ def read_resume(
 
 
 def _is_materials_resume(resume: Resume) -> bool:
+    if resume.source_type == "tailored":
+        return True
     return (resume.content or {}).get("profile_id") == f"materials:{resume.user_id}"
 
 
@@ -714,7 +716,7 @@ def polish_job_workflow(data: PolishAction, run_id: str, user: User = Depends(cu
     run = _owned_workflow(session, user, run_id)
     if run.baseline is None:
         raise HTTPException(422, "请先测试匹配度")
-    return run_polish(run, _llm_or_503(), data)
+    return run_polish(run, _llm_or_503(), data, session=session)
 
 
 @router.post("/jobs", response_model=JobRead, status_code=201)

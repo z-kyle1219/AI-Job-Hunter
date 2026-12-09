@@ -54,7 +54,27 @@ export default function JobPolish({ runId }: { runId: string }) {
           <button className="pill" disabled={busy} onClick={() => void advance({ accept: false })}>结束打磨</button>
         </>
       )}
-      {state?.stage === "done" && <p>{state.accepted ? "打磨稿已确认" : "打磨已结束"}</p>}
+      {state?.stage === "done" && <p>{state.resume_id ? `打磨稿已保存 · v${state.version}` : "打磨已结束"}</p>}
+      {state?.comparison && (
+        <section className="mt-16">
+          <h3 className="h3">
+            匹配度 {Math.round(state.comparison.before.score * 100)}% → {Math.round(state.comparison.after.score * 100)}%
+          </h3>
+          <ul>
+            {state.comparison.before.breakdown.map((before) => {
+              const after = state.comparison?.after.breakdown.find((item) => item.requirement_id === before.requirement_id);
+              return after && (
+                <li key={before.requirement_id}>
+                  {before.text} · {Math.round(before.coverage * 100)}% → {Math.round(after.coverage * 100)}%
+                </li>
+              );
+            })}
+          </ul>
+          {state.comparison.after.gaps.length > 0 && (
+            <p>剩余缺口 · {state.comparison.after.gaps.join("、")}</p>
+          )}
+        </section>
+      )}
       {busy && <p role="status">处理中…</p>}
       {error && <p role="alert">{error}</p>}
     </section>

@@ -3,9 +3,14 @@ from typing import TypedDict
 
 from fastapi import HTTPException
 from pydantic import BaseModel, Field
+from sqlalchemy.exc import IntegrityError
 
 from .chunking import blocks_from_text
+from .models import Job, Resume
 from .resume_draft import blocks_from_profile, draft_resume
+from .schemas import JobRequirementSet, ProfileInput
+from .scoring import score_fit
+from .services import _job_input
 
 
 class PolishAction(BaseModel):
@@ -72,7 +77,61 @@ def build_graph(run, client, checkpointer):
     return graph.compile(checkpointer=checkpointer)
 
 
-def run_polish(run, client, action: PolishAction):
+def save_polish_result(session, run, state):
+    saved = session.get(Resume, run.id)
+    if saved is not None:
+        return saved
+
+    baseline = run.baseline
+    if baseline["scoring_version"] != "v1":
+        raise HTTPException(409, "该任务的评分版本暂不可复测")
+    before = baseline["result"]
+    evidence = state["evidence"].strip()
+    after = before
+    if evidence:
+        candidate = ProfileInput.model_validate(baseline["candidate"])
+        candidate.experiences = [*candidate.experiences, evidence]
+        jd = dict(run.jd)
+        for name in ("title", "company", "description", "requirements"):
+            jd[name] = jd.get(name) or "未提供"
+        job = _job_input(Job(**jd), baseline["preferences"]["employment_type"])
+        requirements = JobRequirementSet.model_validate(baseline["requirements"])
+        after = score_fit(candidate, job, requirements).model_dump(mode="json")
+        after["score_source"] = before["score_source"]
+
+    source = session.get(Resume, baseline["source_resume_id"]) if baseline["source_resume_id"] else None
+    version = source.version + 1 if source and source.user_id == run.user_id else 1
+    draft = state["draft"]
+    saved = Resume(
+        id=run.id,
+        user_id=run.user_id,
+        source_type="tailored",
+        source_name="JD 定向打磨",
+        version=version,
+        content={
+            **draft["content"],
+            "cited_chunks": draft["sources"],
+            "run_id": run.id,
+            "jd_revision_id": run.jd_revision_id,
+            "baseline_match_id": baseline["id"],
+            "source_resume_id": baseline["source_resume_id"],
+            "confirmed_evidence": evidence,
+            "comparison": {"before": before, "after": after},
+        },
+    )
+    session.add(saved)
+    try:
+        session.commit()
+    except IntegrityError:
+        session.rollback()
+        existing = session.get(Resume, run.id)
+        if existing is None:
+            raise
+        return existing
+    return saved
+
+
+def run_polish(run, client, action: PolishAction, *, session=None):
     try:
         from langgraph.checkpoint.sqlite import SqliteSaver
         from langgraph.types import Command
@@ -93,7 +152,11 @@ def run_polish(run, client, action: PolishAction):
         elif snapshot.next:
             graph.invoke(None, config)
         snapshot = graph.get_state(config)
-        return {
+        result = {
             **snapshot.values,
             "stage": snapshot.interrupts[0].value["stage"] if snapshot.interrupts else "done",
         }
+    if result["stage"] == "done" and result.get("accepted") and session is not None:
+        saved = save_polish_result(session, run, result)
+        result.update(resume_id=saved.id, version=saved.version, comparison=saved.content["comparison"])
+    return result
