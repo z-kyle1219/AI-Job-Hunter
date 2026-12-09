@@ -533,6 +533,16 @@ export function searchJobs(body: {
   return request<JobSearchResult>("/api/v1/job-search", jsonBody(body));
 }
 
+export type ScreenshotJD = Record<"title" | "company" | "location" | "description" | "requirements", string>;
+
+export function extractJobScreenshot(file: File): Promise<ScreenshotJD> {
+  return request<ScreenshotJD>("/api/v1/jobs/extract-screenshot", {
+    method: "POST",
+    headers: { "Content-Type": "application/octet-stream" },
+    body: file,
+  });
+}
+
 /* ---------- 岗位匹配（逐条，带要求级拆解） ---------- */
 
 export type RequirementScore = {

@@ -36,6 +36,7 @@ from .chunking import blocks_from_docx, blocks_from_pdf
 from .db import get_session
 from .extraction_service import ResumeExtractionService
 from .job_sources import SourceConfigError, SourceUnavailableError
+from .jd_image import ScreenshotJD, extract_screenshot
 from .llm import DeepSeekClient, LLMClient, LLMError
 from .models import Resume, User, UserProfile
 from .resume_materials import NewResumeRequest, material_blocks
@@ -657,6 +658,31 @@ def read_resume(
 
 def _is_materials_resume(resume: Resume) -> bool:
     return (resume.content or {}).get("profile_id") == f"materials:{resume.user_id}"
+
+
+@router.post("/jobs/extract-screenshot", response_model=ScreenshotJD)
+async def extract_job_screenshot(request: Request, _: User = Depends(current_user)) -> ScreenshotJD:
+    image = bytearray()
+    async for chunk in request.stream():
+        if len(image) + len(chunk) > 5 * 1024 * 1024:
+            raise HTTPException(status_code=413, detail="截图不能超过 5 MB")
+        image.extend(chunk)
+    if image.startswith(b"\x89PNG\r\n\x1a\n"):
+        mime = "image/png"
+    elif image.startswith(b"\xff\xd8\xff"):
+        mime = "image/jpeg"
+    elif image.startswith(b"RIFF") and image[8:12] == b"WEBP":
+        mime = "image/webp"
+    else:
+        raise HTTPException(status_code=415, detail="请选择 PNG、JPEG 或 WebP 截图")
+    try:
+        return await run_in_threadpool(extract_screenshot, bytes(image), mime)
+    except LLMError as exc:
+        raise HTTPException(status_code=502, detail=str(exc)) from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    except RuntimeError as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
 
 
 @router.post("/jobs", response_model=JobRead, status_code=201)
