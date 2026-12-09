@@ -2,6 +2,7 @@ import { useState } from "react";
 import { extractJobScreenshot, getToken, scoreJobWorkflow, startJobWorkflow, type JobWorkflow, type ScreenshotJD } from "../api";
 import { useProfile } from "../store";
 import LoginModal from "./LoginModal";
+import JobPolish from "./JobPolish";
 
 const FIELDS = {
   title: "岗位名称",
@@ -102,6 +103,7 @@ export default function JobScreenshot() {
             <div className="mt-8">
               <p>匹配度 {Math.round(run.baseline.result.score * 100)}%</p>
               <ul>{run.baseline.result.gaps.map((gap, index) => <li key={index}>{gap}</li>)}</ul>
+              <JobPolish key={run.id} runId={run.id} />
             </div>
           )}
           <button className="pill mt-8" type="button" onClick={async () => {

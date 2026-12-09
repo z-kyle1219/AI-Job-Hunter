@@ -40,6 +40,7 @@ from .jd_image import ScreenshotJD, extract_screenshot
 from .llm import DeepSeekClient, LLMClient, LLMError
 from .models import JobWorkflow, Resume, User, UserProfile
 from .job_workflow import WorkflowStart, WorkflowRead, start_workflow, baseline_workflow
+from .job_polish import PolishAction, run_polish
 from .resume_materials import NewResumeRequest, material_blocks
 from .orchestrator import JobHuntOrchestrator
 from .resume_draft import blocks_from_stored_chunks
@@ -706,6 +707,14 @@ def read_job_workflow(run_id: str, user: User = Depends(current_user), session: 
 @router.post("/job-workflows/{run_id}/baseline", response_model=WorkflowRead)
 def match_job_workflow(run_id: str, user: User = Depends(current_user), session: Session = Depends(_session)):
     return baseline_workflow(session, _owned_workflow(session, user, run_id), _optional_client())
+
+
+@router.post("/job-workflows/{run_id}/polish")
+def polish_job_workflow(data: PolishAction, run_id: str, user: User = Depends(current_user), session: Session = Depends(_session)):
+    run = _owned_workflow(session, user, run_id)
+    if run.baseline is None:
+        raise HTTPException(422, "请先测试匹配度")
+    return run_polish(run, _llm_or_503(), data)
 
 
 @router.post("/jobs", response_model=JobRead, status_code=201)

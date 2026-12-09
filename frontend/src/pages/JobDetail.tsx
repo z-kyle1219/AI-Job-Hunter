@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import Top from "../components/Top";
 import Band from "../components/Band";
+import JobPolish from "../components/JobPolish";
 import { useProfile } from "../store";
 import { ApiError, getJob, scoreJobWorkflow, startJobWorkflow, type JobMatch } from "../api";
 import { matchColumns, requirementStatusLabel, toJobView, type JobView } from "../jobs";
@@ -354,10 +355,8 @@ export default function JobDetail({ go, jobId }: Props) {
               </div>
             </div>
 
+            {match && workflowId && <JobPolish runId={workflowId} />}
             <div className="row wrap mt-32" style={{ gap: 10 }}>
-              <button className="pill solid" onClick={() => go("resume-draft")} type="button">
-                生成定制简历
-              </button>
               <button className="pill" onClick={() => toggleCompare(job.id)} type="button">
                 {inCompare ? "已加入对比" : "加入对比"}
               </button>

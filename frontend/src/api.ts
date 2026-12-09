@@ -598,6 +598,18 @@ export function scoreJobWorkflow(runId: string) {
   return request<JobWorkflow>(`/api/v1/job-workflows/${runId}/baseline`, jsonBody({}));
 }
 
+export function polishJobWorkflow(runId: string, action: { evidence?: string; accept?: boolean }) {
+  return request<{
+    stage: "evidence" | "review" | "done";
+    plan: string[];
+    accepted?: boolean;
+    draft?: { notes: string[]; sources: { id: string; text: string }[]; content: null | {
+      summary: string;
+      experiences: { heading: string; bullets: { text: string; sources: string[] }[] }[];
+    } };
+  }>(`/api/v1/job-workflows/${runId}/polish`, jsonBody(action));
+}
+
 /* ---------- 模拟面试 ---------- */
 
 export type InterviewTurn = {
