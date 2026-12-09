@@ -606,6 +606,10 @@ export function polishJobWorkflow(runId: string, action: { evidence?: string; ac
     resume_id?: string;
     version?: number;
     comparison?: { before: WorkflowScore; after: WorkflowScore };
+    next_steps?: {
+      actions: ("interview" | "learn" | "switch")[];
+      learning: { requirement_id: string; text: string; practice: string }[];
+    };
     draft?: { notes: string[]; sources: { id: string; text: string }[]; content: null | {
       summary: string;
       experiences: { heading: string; bullets: { text: string; sources: string[] }[] }[];

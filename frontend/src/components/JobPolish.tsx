@@ -1,11 +1,14 @@
 import { useState } from "react";
 import { polishJobWorkflow } from "../api";
 
-export default function JobPolish({ runId }: { runId: string }) {
+type Props = { runId: string; onInterview?: () => void; onSwitch: () => void };
+
+export default function JobPolish({ runId, onInterview, onSwitch }: Props) {
   const [state, setState] = useState<Awaited<ReturnType<typeof polishJobWorkflow>>>();
   const [evidence, setEvidence] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const [showLearning, setShowLearning] = useState(false);
 
   async function advance(action: Parameters<typeof polishJobWorkflow>[1] = {}) {
     setBusy(true);
@@ -73,6 +76,26 @@ export default function JobPolish({ runId }: { runId: string }) {
           {state.comparison.after.gaps.length > 0 && (
             <p>剩余缺口 · {state.comparison.after.gaps.join("、")}</p>
           )}
+        </section>
+      )}
+      {state?.next_steps && (
+        <section className="mt-16">
+          <h3 className="h3">下一步建议</h3>
+          <p className="small">80 分是建议参考线。</p>
+          <div className="row wrap mt-8" style={{ gap: 8 }}>
+            {state.next_steps.actions.filter((action) => action !== "interview" || onInterview).map((action, index) => (
+              <button key={action} type="button" className={index === 0 ? "pill solid" : "pill"}
+                aria-expanded={action === "learn" ? showLearning : undefined}
+                onClick={action === "interview" ? onInterview : action === "switch" ? onSwitch : () => setShowLearning((shown) => !shown)}>
+                {action === "interview" ? "开始模拟面试" : action === "switch" ? "换个岗位" : "查看学习建议"}
+              </button>
+            ))}
+          </div>
+          {showLearning && (state.next_steps.learning.length ? (
+            <ul className="mt-8">{state.next_steps.learning.map((item) => (
+              <li key={item.requirement_id}><strong>{item.text}</strong><p>{item.practice}</p></li>
+            ))}</ul>
+          ) : <p className="mt-8">当前评分没有待补的岗位要求。</p>)}
         </section>
       )}
       {busy && <p role="status">处理中…</p>}

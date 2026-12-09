@@ -103,7 +103,12 @@ export default function JobScreenshot() {
             <div className="mt-8">
               <p>匹配度 {Math.round(run.baseline.result.score * 100)}%</p>
               <ul>{run.baseline.result.gaps.map((gap, index) => <li key={index}>{gap}</li>)}</ul>
-              <JobPolish key={run.id} runId={run.id} />
+              <JobPolish key={run.id} runId={run.id} onSwitch={() => {
+                setRun(null);
+                setDraft(null);
+                setFile(null);
+                document.getElementById("job-search-modes")?.focus();
+              }} />
             </div>
           )}
           <button className="pill mt-8" type="button" onClick={async () => {

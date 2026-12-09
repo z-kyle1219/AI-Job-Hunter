@@ -178,7 +178,7 @@ export default function Jobs({ go, onPick }: Props) {
         <div className="eyebrow">B 区 · 岗位</div>
         <h1 className="h1 mt-16">哪个值得投？</h1>
         <JobScreenshot />
-        <div className="row wrap mt-16" role="group" aria-label="岗位筛选模式" style={{ gap: 8 }}>
+        <div id="job-search-modes" tabIndex={-1} className="row wrap mt-16" role="group" aria-label="岗位筛选模式" style={{ gap: 8 }}>
           {([
             ["browse", "仅浏览"],
             ["preferences", "仅按偏好"],

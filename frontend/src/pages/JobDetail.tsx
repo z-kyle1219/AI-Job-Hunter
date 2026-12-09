@@ -355,7 +355,9 @@ export default function JobDetail({ go, jobId }: Props) {
               </div>
             </div>
 
-            {match && workflowId && <JobPolish runId={workflowId} />}
+            {match && workflowId && (
+              <JobPolish runId={workflowId} onInterview={() => go("interview")} onSwitch={() => go("jobs")} />
+            )}
             <div className="row wrap mt-32" style={{ gap: 10 }}>
               <button className="pill" onClick={() => toggleCompare(job.id)} type="button">
                 {inCompare ? "已加入对比" : "加入对比"}

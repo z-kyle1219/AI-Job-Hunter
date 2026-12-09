@@ -131,6 +131,39 @@ def save_polish_result(session, run, state):
     return saved
 
 
+class NextStepState(TypedDict, total=False):
+    score: float
+    breakdown: list[dict]
+    actions: list[str]
+    learning: list[dict]
+
+
+def recommend_next_steps(state: NextStepState):
+    actions = ["interview", "learn", "switch"] if state["score"] >= 0.8 else ["learn", "switch", "interview"]
+    learning = []
+    for item in state["breakdown"]:
+        if item["status"] == "covered":
+            continue
+        terms = "、".join(item["missing_terms"])
+        practice = (
+            f"围绕 {terms} 做一个小练习，记录实现步骤与验证结果。"
+            if terms else "准备一个能展示这项要求的项目案例，写清你的做法和验证结果。"
+        )
+        learning.append({"requirement_id": item["requirement_id"], "text": item["text"], "practice": practice})
+    return {"actions": actions, "learning": learning}
+
+
+def next_steps(report):
+    from langgraph.graph import START, END, StateGraph
+
+    graph = StateGraph(NextStepState)
+    graph.add_node("recommend", recommend_next_steps)
+    graph.add_edge(START, "recommend")
+    graph.add_edge("recommend", END)
+    result = graph.compile().invoke({"score": report["score"], "breakdown": report["breakdown"]})
+    return {"actions": result["actions"], "learning": result["learning"]}
+
+
 def run_polish(run, client, action: PolishAction, *, session=None):
     try:
         from langgraph.checkpoint.sqlite import SqliteSaver
@@ -159,4 +192,5 @@ def run_polish(run, client, action: PolishAction, *, session=None):
     if result["stage"] == "done" and result.get("accepted") and session is not None:
         saved = save_polish_result(session, run, result)
         result.update(resume_id=saved.id, version=saved.version, comparison=saved.content["comparison"])
+        result["next_steps"] = next_steps(result["comparison"]["after"])
     return result
