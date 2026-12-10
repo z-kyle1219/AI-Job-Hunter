@@ -21,6 +21,7 @@ from .interview_agent import (
     decide,
     evaluate as review_answers,
     plan_interview,
+    project_probe,
 )
 from .jd_extract import requirements_for
 from .job_hunter import JobHunterAgent, dedupe_key
@@ -1180,7 +1181,7 @@ def answer_interview(
         turns.append(InterviewTurn(
             index=2, kind="probe", requirement_id="project",
             requirement_text=turns[0].requirement_text,
-            question="继续围绕你刚提到的实现。你做过什么技术取舍，又怎样验证结果？请给出一个具体例子。",
+            question=project_probe(record.context["project"], record.context["job"], turns[0], client),
         ))
     else:
         profile = get_profile(session, record.user_profile_id)
