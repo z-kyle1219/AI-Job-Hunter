@@ -30,6 +30,7 @@ from .job_sources import JobSource, OfferCampusSource, notices_to_jobs
 from .llm import LLMClient
 from .models import (
     InterviewSession,
+    ProjectInterview,
     Job,
     JobMatch,
     Resume,
@@ -88,6 +89,7 @@ from .schemas_interview import (
     InterviewAnswerRequest,
     InterviewEvaluation,
     InterviewPlan,
+    InterviewTarget,
     InterviewSessionRead,
     InterviewStartRequest,
     InterviewTurn,
@@ -1004,7 +1006,7 @@ def _requirement_text(
     return ""
 
 
-def _interview_read(record: InterviewSession) -> InterviewSessionRead:
+def _interview_read(record: InterviewSession | ProjectInterview) -> InterviewSessionRead:
     """The session plus what is left to ask.
 
     ``remaining`` is derived rather than stored: a stored copy would be a second
@@ -1037,11 +1039,59 @@ def _interview_read(record: InterviewSession) -> InterviewSessionRead:
     )
 
 
-def _load_interview(session: Session, interview_id: str) -> InterviewSession:
-    record = session.get(InterviewSession, interview_id)
+def _load_interview(session: Session, interview_id: str) -> InterviewSession | ProjectInterview:
+    record = session.get(InterviewSession, interview_id) or session.get(ProjectInterview, interview_id)
     if record is None:
         raise NotFoundError("interview not found")
     return record
+
+
+def start_project_interview(session: Session, run) -> InterviewSessionRead:
+    from langgraph.graph import END, START, StateGraph
+    from typing import TypedDict
+
+    resume = session.get(Resume, run.id)
+    if not resume or resume.user_id != run.user_id or resume.source_type != "tailored":
+        raise InterviewNotPossibleError("请先确认并保存打磨稿")
+    baseline = run.baseline
+    projects = list(baseline["candidate"].get("experiences", []))
+    evidence = resume.content.get("confirmed_evidence")
+    if evidence:
+        projects.insert(0, evidence)
+    projects = [item.strip() for item in projects if item.strip()]
+    if not projects:
+        raise InterviewNotPossibleError("请补充真实项目经历后再开始面试")
+    gaps = resume.content["comparison"]["after"]["breakdown"]
+    terms = [term.casefold() for item in gaps for term in (*item["missing_terms"], *item["matched_terms"]) if term]
+
+    class PlanningState(TypedDict, total=False):
+        project: str
+
+    graph = StateGraph(PlanningState)
+    graph.add_node("select_project", lambda _: {
+        "project": max(projects, key=lambda item: sum(term in item.casefold() for term in terms))
+    })
+    graph.add_edge(START, "select_project")
+    graph.add_edge("select_project", END)
+    project = graph.compile().invoke({})["project"]
+    target = JobRequirement(requirement_id="project", text="项目分工、技术取舍与验证", kind="should", dimension="experience")
+    question = f"围绕这段经历，你具体负责哪部分？请举一个自己实现的例子。\n\n{project}"
+    plan = InterviewPlan(targets=[InterviewTarget(requirement_id="project", question=question)])
+    jd = dict(run.jd)
+    for field in ("title", "company", "description", "requirements"):
+        jd[field] = jd.get(field) or "未提供"
+    jd["source_name"] = jd.get("source_name") or "workflow"
+    job = _job_input(Job(**jd), baseline["preferences"]["employment_type"])
+    record = ProjectInterview(
+        id=_id(), run_id=run.id, user_id=run.user_id, user_profile_id=baseline["profile_id"],
+        job_id=run.source_job_id or run.id, max_turns=2,
+        context={"job": job.model_dump(), "project": project, "resume_id": resume.id},
+        requirements=[target.model_dump()], plan=plan.model_dump(),
+        turns=[InterviewTurn(index=1, requirement_id="project", requirement_text=target.text, question=question).model_dump()],
+    )
+    session.add(record)
+    session.commit()
+    return _interview_read(record)
 
 
 def start_interview_session(
@@ -1126,6 +1176,12 @@ def answer_interview(
         record.status = "finished"
         record.finish_reason = f"已达到 {record.max_turns} 轮上限"
         notes.append(f"第 {len(turns)} 轮到达轮次上限，面试结束")
+    elif isinstance(record, ProjectInterview):
+        turns.append(InterviewTurn(
+            index=2, kind="probe", requirement_id="project",
+            requirement_text=turns[0].requirement_text,
+            question="继续围绕你刚提到的实现。你做过什么技术取舍，又怎样验证结果？请给出一个具体例子。",
+        ))
     else:
         profile = get_profile(session, record.user_profile_id)
         job = get_job(session, record.job_id)
@@ -1171,7 +1227,7 @@ def read_interview(session: Session, interview_id: str) -> InterviewSessionRead:
     return _interview_read(_load_interview(session, interview_id))
 
 
-def _evaluation_read(record: InterviewSession) -> InterviewEvaluation:
+def _evaluation_read(record: InterviewSession | ProjectInterview) -> InterviewEvaluation:
     return InterviewEvaluation.model_validate(record.evaluation or {})
 
 
@@ -1198,16 +1254,20 @@ def evaluate_interview(
     if record.evaluation and not refresh:
         return _evaluation_read(record)
 
-    job = get_job(session, record.job_id)
-    profile = get_profile(session, record.user_profile_id)
-    expectations = UserRequirements.model_validate(profile.requirements)
+    if isinstance(record, ProjectInterview):
+        job_input = JobInput.model_validate(record.context["job"])
+    else:
+        job = get_job(session, record.job_id)
+        profile = get_profile(session, record.user_profile_id)
+        expectations = UserRequirements.model_validate(profile.requirements)
+        job_input = _job_input(job, expectations.employment_type)
     requirements = [
         JobRequirement.model_validate(item) for item in record.requirements
     ]
     turns = [InterviewTurn.model_validate(turn) for turn in record.turns]
 
     evaluation = review_answers(
-        _job_input(job, expectations.employment_type),
+        job_input,
         requirements,
         turns,
         client,

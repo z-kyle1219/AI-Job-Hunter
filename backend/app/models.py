@@ -216,7 +216,7 @@ class StoredRequirementSet(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now)
 
 
-class InterviewSession(Base):
+class InterviewRecord(Base):
     """One mock interview: what it planned, what it asked, what was answered.
 
     The requirement set is copied in rather than referenced. Replaying a
@@ -228,16 +228,13 @@ class InterviewSession(Base):
     operation on the session rather than the client echoing a question back.
     """
 
-    __tablename__ = "interview_sessions"
+    __abstract__ = True
 
     id: Mapped[str] = mapped_column(String(36), primary_key=True)
     user_profile_id: Mapped[str] = mapped_column(
         String(36),
         ForeignKey("user_profiles.id", ondelete="CASCADE"),
         index=True,
-    )
-    job_id: Mapped[str] = mapped_column(
-        String(36), ForeignKey("jobs.id", ondelete="CASCADE"), index=True
     )
     status: Mapped[str] = mapped_column(String(16), default="in_progress")
     max_turns: Mapped[int] = mapped_column(default=8)
@@ -254,6 +251,23 @@ class InterviewSession(Base):
     updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), default=utc_now, onupdate=utc_now
     )
+
+
+class InterviewSession(InterviewRecord):
+    __tablename__ = "interview_sessions"
+
+    job_id: Mapped[str] = mapped_column(
+        String(36), ForeignKey("jobs.id", ondelete="CASCADE"), index=True
+    )
+
+
+class ProjectInterview(InterviewRecord):
+    __tablename__ = "project_interviews"
+
+    job_id: Mapped[str] = mapped_column(String(36))
+    run_id: Mapped[str] = mapped_column(ForeignKey("job_workflows.id"), index=True)
+    user_id: Mapped[str] = mapped_column(ForeignKey("users.id"), index=True)
+    context: Mapped[dict[str, Any]] = mapped_column(JSON)
 
 
 class Product(Base):

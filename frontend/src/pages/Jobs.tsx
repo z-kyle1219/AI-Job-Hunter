@@ -25,6 +25,7 @@ import type { Route } from "../App";
 type Props = {
   go: (r: Route) => void;
   onPick: (id: string) => void;
+  onProjectInterview: (runId: string) => void;
 };
 
 type ApiState = "loading" | "ready" | "error";
@@ -43,7 +44,7 @@ function errText(err: unknown): string {
   return err instanceof Error ? err.message : "请求失败";
 }
 
-export default function Jobs({ go, onPick }: Props) {
+export default function Jobs({ go, onPick, onProjectInterview }: Props) {
   const { profile, patch, compare } = useProfile();
   const [editing, setEditing] = useState(false);
   const [mode, setMode] = useState<SearchMode>("browse");
@@ -177,7 +178,7 @@ export default function Jobs({ go, onPick }: Props) {
       <main className="page">
         <div className="eyebrow">B 区 · 岗位</div>
         <h1 className="h1 mt-16">哪个值得投？</h1>
-        <JobScreenshot />
+        <JobScreenshot onProjectInterview={onProjectInterview} />
         <div id="job-search-modes" tabIndex={-1} className="row wrap mt-16" role="group" aria-label="岗位筛选模式" style={{ gap: 8 }}>
           {([
             ["browse", "仅浏览"],

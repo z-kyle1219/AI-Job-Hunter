@@ -38,7 +38,7 @@ from .extraction_service import ResumeExtractionService
 from .job_sources import SourceConfigError, SourceUnavailableError
 from .jd_image import ScreenshotJD, extract_screenshot
 from .llm import DeepSeekClient, LLMClient, LLMError
-from .models import JobWorkflow, Resume, User, UserProfile
+from .models import JobWorkflow, ProjectInterview, Resume, User, UserProfile
 from .job_workflow import WorkflowStart, WorkflowRead, start_workflow, baseline_workflow
 from .job_polish import PolishAction, run_polish
 from .resume_materials import NewResumeRequest, material_blocks
@@ -130,6 +130,7 @@ from .services import (
     read_interview,
     search_jobs,
     start_interview_session,
+    start_project_interview,
     update_personal_info,
     verify_jobs,
 )
@@ -937,8 +938,28 @@ def start_interview(
         raise HTTPException(status_code=404, detail=str(exc)) from exc
 
 
+@router.post("/job-workflows/{run_id}/interview", response_model=InterviewSessionRead, status_code=201)
+def create_project_interview(run_id: str, user: User = Depends(current_user), session: Session = Depends(_session)):
+    run = _owned_workflow(session, user, run_id)
+    try:
+        return start_project_interview(session, run)
+    except InterviewNotPossibleError as exc:
+        raise HTTPException(422, str(exc)) from exc
+
+
+def _protect_project_interview(
+    interview_id: str,
+    session: Session = Depends(_session),
+    credentials: HTTPAuthorizationCredentials | None = Depends(_bearer_scheme),
+) -> None:
+    record = session.get(ProjectInterview, interview_id)
+    if record and current_user(credentials, session).id != record.user_id:
+        raise HTTPException(404, "找不到面试")
+
+
 @router.post(
     "/interviews/{interview_id}/answers",
+    dependencies=[Depends(_protect_project_interview)],
     response_model=InterviewSessionRead,
     responses={
         404: {"description": "the session does not exist"},
@@ -969,7 +990,7 @@ def answer_interview_question(
         raise HTTPException(status_code=404, detail=str(exc)) from exc
 
 
-@router.get("/interviews/{interview_id}", response_model=InterviewSessionRead)
+@router.get("/interviews/{interview_id}", response_model=InterviewSessionRead, dependencies=[Depends(_protect_project_interview)])
 def read_interview_session(
     interview_id: str, session: Session = Depends(_session)
 ) -> InterviewSessionRead:
@@ -980,6 +1001,7 @@ def read_interview_session(
 
 @router.post(
     "/interviews/{interview_id}/evaluation",
+    dependencies=[Depends(_protect_project_interview)],
     response_model=InterviewEvaluation,
     responses={
         404: {"description": "the session does not exist"},

@@ -12,7 +12,7 @@ const FIELDS = {
   requirements: "任职要求",
 } satisfies Record<keyof ScreenshotJD, string>;
 
-export default function JobScreenshot() {
+export default function JobScreenshot({ onProjectInterview }: { onProjectInterview: (runId: string) => void }) {
   const { profile } = useProfile();
   const [run, setRun] = useState<JobWorkflow | null>(null);
   const [file, setFile] = useState<File | null>(null);
@@ -103,7 +103,7 @@ export default function JobScreenshot() {
             <div className="mt-8">
               <p>匹配度 {Math.round(run.baseline.result.score * 100)}%</p>
               <ul>{run.baseline.result.gaps.map((gap, index) => <li key={index}>{gap}</li>)}</ul>
-              <JobPolish key={run.id} runId={run.id} onSwitch={() => {
+              <JobPolish key={run.id} runId={run.id} onInterview={() => onProjectInterview(run.id)} onSwitch={() => {
                 setRun(null);
                 setDraft(null);
                 setFile(null);

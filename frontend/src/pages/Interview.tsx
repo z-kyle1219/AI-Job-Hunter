@@ -9,6 +9,7 @@ import {
   getJob,
   listJobs,
   startInterview,
+  startProjectInterview,
   type InterviewEvaluation,
   type InterviewSession,
 } from "../api";
@@ -19,6 +20,7 @@ import type { Route } from "../App";
 type Props = {
   go: (r: Route) => void;
   jobId: string;
+  projectRunId: string | null;
 };
 
 type State = "idle" | "starting" | "ready" | "sending" | "done" | "error";
@@ -39,7 +41,7 @@ function explain(err: unknown): string {
   return err instanceof Error ? err.message : "请求失败";
 }
 
-export default function Interview({ go, jobId }: Props) {
+export default function Interview({ go, jobId, projectRunId }: Props) {
   const { profile, setInterview, setEvaluation } = useProfile();
   const [job, setJob] = useState<JobView | null>(null);
   const [session, setSession] = useState<InterviewSession | null>(null);
@@ -52,6 +54,7 @@ export default function Interview({ go, jobId }: Props) {
   const running = state === "ready" || state === "sending";
 
   useEffect(() => {
+    if (projectRunId) return;
     if (jobId) {
       void getJob(jobId)
         .then((raw) => setJob(toJobView(raw)))
@@ -65,7 +68,7 @@ export default function Interview({ go, jobId }: Props) {
         setJob(views.find((view) => view.verify !== "dead") ?? views[0] ?? null);
       })
       .catch(() => setJob(null));
-  }, [jobId]);
+  }, [jobId, projectRunId]);
 
   useEffect(() => {
     if (!running) return;
@@ -75,7 +78,7 @@ export default function Interview({ go, jobId }: Props) {
 
   async function start() {
     const targetJobId = jobId || job?.id;
-    if (!targetJobId) {
+    if (!targetJobId && !projectRunId) {
       setError("岗位库里还没有岗位：先去岗位页采集或选一个岗位。");
       setState("error");
       return;
@@ -88,8 +91,9 @@ export default function Interview({ go, jobId }: Props) {
     setEvaluation(null);
     setInterview(null);
     try {
-      const profileId = requireConfirmedProfile(profile);
-      const created = await startInterview(profileId, targetJobId, 8);
+      const created = projectRunId
+        ? await startProjectInterview(projectRunId)
+        : await startInterview(requireConfirmedProfile(profile), targetJobId!, 8);
       setSession(created);
       setState("ready");
       started.current = true;
@@ -164,7 +168,7 @@ export default function Interview({ go, jobId }: Props) {
     ? [...session.turns].reverse().find((turn) => turn.answer === null) ?? null
     : null;
   const answered = session ? session.turns.filter((turn) => turn.answer !== null).length : 0;
-  const total = session?.max_turns ?? 8;
+  const total = session?.max_turns ?? (projectRunId ? 2 : 8);
   const targets = session?.plan.targets ?? [];
 
   return (
@@ -173,7 +177,7 @@ export default function Interview({ go, jobId }: Props) {
 
       <main className="page">
         <div className="eyebrow">
-          {job ? `${job.company} · ${job.title}` : "模拟面试"}
+          {projectRunId ? "项目深挖面试" : job ? `${job.company} · ${job.title}` : "模拟面试"}
         </div>
 
         {!profile.backendUserId && (
@@ -201,7 +205,7 @@ export default function Interview({ go, jobId }: Props) {
               {state === "starting" ? "正在按岗位要求出题……" : "还没开始"}
             </p>
             <p className="small mt-8">
-              一场最多 {total} 题，会根据你的回答追问一层。出题需要调用模型，通常几秒。
+              {projectRunId ? "两轮项目问答，围绕个人分工、技术取舍和验证结果。" : `一场最多 ${total} 题，会根据你的回答追问一层。`}
             </p>
             {state !== "starting" && (
               <button className="pill solid mt-24" type="button" onClick={() => void start()}>

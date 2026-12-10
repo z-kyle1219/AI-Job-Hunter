@@ -10,6 +10,7 @@ import type { Route } from "../App";
 type Props = {
   go: (r: Route) => void;
   jobId: string;
+  onProjectInterview: (runId: string) => void;
 };
 
 type Status = "loading" | "ready" | "error";
@@ -19,7 +20,7 @@ const SOURCE_TEXT: Record<JobMatch["score_source"], string> = {
   heuristic: "按标点切分的要求（未用模型）",
 };
 
-export default function JobDetail({ go, jobId }: Props) {
+export default function JobDetail({ go, jobId, onProjectInterview }: Props) {
   const { profile, compare, toggleCompare } = useProfile();
   const profileId = profile.backendProfileId;
   const [scoreRequested, setScoreRequested] = useState(false);
@@ -356,7 +357,7 @@ export default function JobDetail({ go, jobId }: Props) {
             </div>
 
             {match && workflowId && (
-              <JobPolish runId={workflowId} onInterview={() => go("interview")} onSwitch={() => go("jobs")} />
+              <JobPolish runId={workflowId} onInterview={() => onProjectInterview(workflowId)} onSwitch={() => go("jobs")} />
             )}
             <div className="row wrap mt-32" style={{ gap: 10 }}>
               <button className="pill" onClick={() => toggleCompare(job.id)} type="button">

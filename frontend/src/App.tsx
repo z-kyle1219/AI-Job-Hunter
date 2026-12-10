@@ -61,6 +61,7 @@ export default function App() {
   const [route, setRoute] = useState<Route>(readRoute);
   // 还没选岗位时保持空值，而不是默认一个假 id
   const [jobId, setJobId] = useState<string | null>(null);
+  const [projectRunId, setProjectRunId] = useState<string | null>(null);
 
   useEffect(() => {
     const onHash = () => setRoute(readRoute());
@@ -69,8 +70,14 @@ export default function App() {
   }, []);
 
   const go = (next: Route) => {
+    setProjectRunId(null);
     window.location.hash = "/" + next;
     setRoute(next);
+  };
+
+  const openProjectInterview = (runId: string) => {
+    go("interview");
+    setProjectRunId(runId);
   };
 
   return (
@@ -92,17 +99,18 @@ export default function App() {
       ) : route === "jobs" ? (
         <Jobs
           go={go}
+          onProjectInterview={openProjectInterview}
           onPick={(id) => {
             setJobId(id);
             go("job");
           }}
         />
       ) : route === "job" ? (
-        <JobDetail key={jobId} go={go} jobId={jobId ?? ""} />
+        <JobDetail key={jobId} go={go} jobId={jobId ?? ""} onProjectInterview={openProjectInterview} />
       ) : route === "archive" ? (
         <Archive go={go} />
       ) : route === "interview" ? (
-        <Interview go={go} jobId={jobId ?? ""} />
+        <Interview key={projectRunId ?? jobId} go={go} jobId={jobId ?? ""} projectRunId={projectRunId} />
       ) : route === "report" ? (
         <Report go={go} />
       ) : route === "purchase" ? (

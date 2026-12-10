@@ -29,6 +29,7 @@ from sqlalchemy.orm import Session
 from .models import (
     Delivery,
     InterviewSession,
+    ProjectInterview,
     Order,
     Product,
     Resume,
@@ -246,7 +247,8 @@ def _ref_belongs_to_user(
     if kind == "interview":
         interview = session.get(InterviewSession, ref_id)
         if interview is None:
-            return False
+            project_interview = session.get(ProjectInterview, ref_id)
+            return project_interview is not None and project_interview.user_id == user_id
         profile = session.get(UserProfile, interview.user_profile_id)
         return profile is not None and profile.user_id == user_id
     return False

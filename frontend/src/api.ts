@@ -681,6 +681,10 @@ export function startInterview(
   );
 }
 
+export function startProjectInterview(runId: string): Promise<InterviewSession> {
+  return request<InterviewSession>(`/api/v1/job-workflows/${runId}/interview`, jsonBody({}));
+}
+
 export function answerInterview(interviewId: string, answer: string): Promise<InterviewSession> {
   return request<InterviewSession>(
     `/api/v1/interviews/${interviewId}/answers`,
