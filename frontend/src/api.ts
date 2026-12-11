@@ -598,6 +598,15 @@ export function scoreJobWorkflow(runId: string) {
   return request<JobWorkflow>(`/api/v1/job-workflows/${runId}/baseline`, jsonBody({}));
 }
 
+export function previewPolishMaterials(runId: string, materials: {
+  github_url?: string;
+  files?: { name: string; text: string }[];
+}) {
+  return request<{ source: string; text: string }[]>(
+    `/api/v1/job-workflows/${runId}/polish-materials`, jsonBody(materials),
+  );
+}
+
 export function polishJobWorkflow(runId: string, action: { evidence?: string; accept?: boolean }) {
   return request<{
     stage: "evidence" | "review" | "done";

@@ -712,6 +712,18 @@ def match_job_workflow(run_id: str, user: User = Depends(current_user), session:
     return baseline_workflow(session, _owned_workflow(session, user, run_id), _optional_client())
 
 
+@router.post("/job-workflows/{run_id}/polish-materials")
+def preview_polish_materials(
+    data: NewResumeRequest, run_id: str,
+    user: User = Depends(current_user), session: Session = Depends(_session),
+) -> list[dict[str, str]]:
+    _owned_workflow(session, user, run_id)
+    try:
+        return [{"source": block.source, "text": block.text} for block in material_blocks(data)]
+    except ValueError as exc:
+        raise HTTPException(422, str(exc)) from exc
+
+
 @router.post("/job-workflows/{run_id}/polish")
 def polish_job_workflow(data: PolishAction, run_id: str, user: User = Depends(current_user), session: Session = Depends(_session)):
     run = _owned_workflow(session, user, run_id)

@@ -1,14 +1,40 @@
 import { useState } from "react";
-import { polishJobWorkflow } from "../api";
+import { polishJobWorkflow, previewPolishMaterials } from "../api";
+import { useProfile } from "../store";
 
 type Props = { runId: string; onInterview?: () => void; onSwitch: () => void };
 
 export default function JobPolish({ runId, onInterview, onSwitch }: Props) {
+  const { profile } = useProfile();
+  const [repository, setRepository] = useState("");
+  const [files, setFiles] = useState<File[]>([]);
+  const [materials, setMaterials] = useState<Awaited<ReturnType<typeof previewPolishMaterials>>>([]);
   const [state, setState] = useState<Awaited<ReturnType<typeof polishJobWorkflow>>>();
   const [evidence, setEvidence] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [showLearning, setShowLearning] = useState(false);
+
+  async function importMaterials() {
+    setBusy(true);
+    setError("");
+    setMaterials([]);
+    try {
+      if (files.length > 8 || files.some((file) => file.size > 64000)) {
+        throw new Error("最多选择 8 份文件，每份最多 64 KB。");
+      }
+      const result = await previewPolishMaterials(runId, {
+        github_url: repository.trim(),
+        files: await Promise.all(files.map(async (file) => ({ name: file.name, text: await file.text() }))),
+      });
+      if (!result.length) throw new Error("没有可读取的项目材料。");
+      setMaterials(result);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "项目材料读取失败");
+    } finally {
+      setBusy(false);
+    }
+  }
 
   async function advance(action: Parameters<typeof polishJobWorkflow>[1] = {}) {
     setBusy(true);
@@ -30,7 +56,38 @@ export default function JobPolish({ runId, onInterview, onSwitch }: Props) {
           <legend>规划 · 待补证的岗位要求</legend>
           <ul>{state.plan.map((gap, index) => <li key={index}>{gap}</li>)}</ul>
           <label className="field">
-            <span>补充真实项目经历</span>
+            <span>选择档案中的 GitHub 项目</span>
+            <select value="" onChange={(event) => setRepository(event.target.value)}>
+              <option value="">选择项目</option>
+              {profile.projects.filter((project) => project.source === "github").map((project) => (
+                <option key={project.id} value={`https://github.com/${project.name}`}>{project.name}</option>
+              ))}
+            </select>
+          </label>
+          <label className="field">
+            <span>GitHub 公开仓库链接</span>
+            <input type="url" value={repository} onChange={(event) => setRepository(event.target.value)} />
+          </label>
+          <label className="field">
+            <span>上传项目材料（.md、.txt）</span>
+            <input type="file" multiple accept=".md,.txt" onChange={(event) => setFiles(Array.from(event.target.files ?? []))} />
+          </label>
+          <button type="button" className="pill" disabled={!repository.trim() && !files.length} onClick={() => void importMaterials()}>
+            读取项目材料
+          </button>
+          {materials.length > 0 && (
+            <details open>
+              <summary>核对项目材料</summary>
+              {materials.map((material, index) => (
+                <section key={index}>
+                  <h4>{material.source}</h4>
+                  <pre style={{ whiteSpace: "pre-wrap", overflowWrap: "anywhere" }}>{material.text}</pre>
+                </section>
+              ))}
+            </details>
+          )}
+          <label className="field">
+            <span>确认个人分工与成果</span>
             <textarea value={evidence} maxLength={4000} onChange={(event) => setEvidence(event.target.value)} />
           </label>
           <button className="pill solid" onClick={() => void advance({ evidence: evidence.trim() })} disabled={!evidence.trim()}>确认补充</button>
